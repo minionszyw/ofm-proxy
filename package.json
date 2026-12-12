@@ -1,0 +1,31 @@
+{
+  "name": "ofm-proxy",
+  "version": "1.0.0",
+  "description": "Zero-dependency lightweight front-end proxy for Our Free Model (OFM): unlocks native WebSearch for Claude Code & Codex CLI (Anthropic / OpenAI Chat / Responses) with keyless multi-engine search + deep page reading, and full-roster model probing without modifying OFM source.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node proxy/server.mjs"
+  },
+  "keywords": [
+    "ofm",
+    "our-free-model",
+    "dsh-our-free-model",
+    "claude-code",
+    "codex-cli",
+    "web-search",
+    "websearch",
+    "anthropic",
+    "openai-responses",
+    "proxy",
+    "zero-dependency"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/minionszyw/ofm-proxy.git"
+  }
+}

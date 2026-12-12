@@ -1,0 +1,25 @@
+[Unit]
+Description=OFM WebSearch Aggregator & Full-Probe Front-End Proxy
+After=ofm.service
+Wants=ofm.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/ofm/proxy
+EnvironmentFile=-%h/ofm/.env
+Environment=NODE_USE_ENV_PROXY=1
+Environment=OFM_PROXY_HOST=127.0.0.1
+Environment=OFM_PROXY_PORT=18900
+Environment=OFM_UPSTREAM_URL=http://127.0.0.1:18901
+Environment=OFM_SETTINGS_PATH=%h/ofm/data/settings.json
+# Replace /usr/bin/node with your actual Node.js (>=22) absolute path (`which node`)
+ExecStart=/usr/bin/node %h/ofm/proxy/server.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+SyslogIdentifier=ofm-proxy
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,20 @@
+[Unit]
+Description=Our Free Model (OFM) Standalone Service (Internal Upstream)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/ofm/app
+EnvironmentFile=-%h/ofm/.env
+# Replace /usr/bin/node with your actual Node.js (>=22.19 / >=24) absolute path (`which node`)
+ExecStart=/usr/bin/node %h/ofm/app/packages/standalone/cli.mjs --port 18901 --data-dir %h/ofm/data --no-lan
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+SyslogIdentifier=ofm
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target
