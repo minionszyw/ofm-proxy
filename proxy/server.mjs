@@ -10,6 +10,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import {
   handleChatWebSearch,
   handleResponsesWebSearch,
@@ -24,6 +25,7 @@ const PORT = Number(process.env.OFM_PROXY_PORT || 18900)
 const UPSTREAM = new URL(process.env.OFM_UPSTREAM_URL || 'http://127.0.0.1:18901')
 const SETTINGS_PATH = process.env.OFM_SETTINGS_PATH || path.resolve(import.meta.dirname, '../data/settings.json')
 const WEBSEARCH_ENABLED = !/^(0|false|off|no)$/i.test(String(process.env.WEBSEARCH_ENABLED ?? '1').trim())
+const COMPRESS_ENABLED = !/^(0|false|off|no)$/i.test(String(process.env.PROXY_COMPRESS ?? '1').trim())
 const SYNTHESIZE = !/^(0|false|off|no)$/i.test(String(process.env.WEBSEARCH_SYNTHESIZE ?? '1').trim())
 const SYNTHESIS_TIMEOUT_MS = Number(process.env.WEBSEARCH_SYNTHESIS_TIMEOUT_MS || 25000)
 
@@ -329,6 +331,32 @@ function writeAnthropicJson(res, { id, model, toolUseId, query, results, text, u
   res.end(payload)
 }
 
+const COMPRESSIBLE_CT = /^(text\/(html|css|javascript|plain)|application\/(javascript|json|xml)|image\/svg\+xml)\b/i
+
+function pickCompression(req, upstreamRes) {
+  if (!COMPRESS_ENABLED) return null
+  if (req.method === 'HEAD') return null
+  const status = upstreamRes.statusCode || 200
+  if (status < 200 || status === 204 || status === 304) return null
+  if (upstreamRes.headers['content-encoding']) return null
+  const ct = String(upstreamRes.headers['content-type'] || '')
+  if (!COMPRESSIBLE_CT.test(ct) || /^text\/event-stream\b/i.test(ct)) return null
+  const len = Number(upstreamRes.headers['content-length'])
+  if (Number.isFinite(len) && len > 0 && len < 1024) return null
+
+  const accept = String(req.headers['accept-encoding'] || '').toLowerCase()
+  if (/\bbr\b/.test(accept)) return 'br'
+  if (/\bgzip\b/.test(accept)) return 'gzip'
+  return null
+}
+
+function appendVaryAcceptEncoding(varyHeader) {
+  if (!varyHeader) return 'Accept-Encoding'
+  const parts = String(varyHeader).split(',').map(s => s.trim()).filter(Boolean)
+  if (!parts.some(p => p.toLowerCase() === 'accept-encoding')) parts.push('Accept-Encoding')
+  return parts.join(', ')
+}
+
 function proxyPassThrough(req, res, prefixChunks = null, pipeRemainder = false) {
   const headers = { ...req.headers }
   if (prefixChunks !== null && !pipeRemainder) {
@@ -346,8 +374,25 @@ function proxyPassThrough(req, res, prefixChunks = null, pipeRemainder = false) 
       headers,
     },
     upstreamRes => {
-      res.writeHead(upstreamRes.statusCode || 502, upstreamRes.headers)
-      upstreamRes.pipe(res)
+      const encoding = pickCompression(req, upstreamRes)
+      if (!encoding) {
+        res.writeHead(upstreamRes.statusCode || 502, upstreamRes.headers)
+        upstreamRes.pipe(res)
+        return
+      }
+
+      const outHeaders = { ...upstreamRes.headers }
+      delete outHeaders['content-length']
+      outHeaders['content-encoding'] = encoding
+      outHeaders.vary = appendVaryAcceptEncoding(outHeaders.vary)
+
+      const compressor = encoding === 'br'
+        ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
+        : zlib.createGzip({ level: 6 })
+
+      res.writeHead(upstreamRes.statusCode || 200, outHeaders)
+      upstreamRes.pipe(compressor).pipe(res)
+      compressor.on('error', () => { if (!res.destroyed) res.destroy() })
     },
   )
 
@@ -480,6 +525,7 @@ const server = http.createServer(async (req, res) => {
       listen: `http://${HOST}:${PORT}`,
       upstream: UPSTREAM.origin,
       websearchEnabled: WEBSEARCH_ENABLED,
+      compression: COMPRESS_ENABLED,
       protocols: ['anthropic', 'openai-chat', 'openai-responses'],
       engines: configuredEngines(),
       deepFetch: deepFetchConfig(),

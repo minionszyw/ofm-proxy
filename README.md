@@ -18,6 +18,7 @@
 | **原生 `WebSearch` 不可用**：OFM 只做模型推理转发，不接管服务端 `web_search` 工具 | 透明拦截 **Anthropic `/v1/messages`**、**OpenAI `/v1/chat/completions`** 与 **OpenAI `/v1/responses`** 三套协议的 `web_search` 调用，客户端零插件直接用原生搜索 |
 | **商业搜索 Key 门槛高 / 单源质量差** | 默认**免 Key 并行聚合 `Bing + 百度 + Exa`** + RRF 融合与关键词相关性重排 + **Top 3 网页并发正文深读**；同时支持按需扩展 Tavily / Brave / SearXNG |
 | **前端「探测可用性」只探 1 个模型** | 透明接管「探测可用性」按钮，并发实测清单中的全部模型，原生写入 OFM 状态库展示「实测可用 / 实测失败」与首字延迟（TTFT） |
+| **控制台资源未压缩、远程打开慢** | 内置零依赖 HTTP **`Brotli / Gzip`** 透明压缩（自动跳过 SSE 流式推理零缓冲延迟）：实测前端核心资源 **`1.68 MB → 515 KB`（`-70%`）**、`/v1/models` JSON **`25 KB → 2 KB`（`-92%`）**，不依赖 Nginx 或 SSH `-C` |
 | **套 LiteLLM 太重（400+ MB）/ 魔改 OFM 难升级** | 纯 Node.js 内置模块实现（**0 `node_modules`**，常驻仅 **~31 MB**），**不修改 OFM 一行源码**，OFM 随时无痛升级 |
 
 ---
@@ -177,6 +178,7 @@ experimental_bearer_token = "<forwardKey>"
 完整中文说明见 [.env.example](.env.example)，修改后重启 `ofm-proxy.service` 生效：
 
 - `WEBSEARCH_ENABLED=1`：WebSearch 拦截总开关（设为 `0` 变为纯透传）。
+- `PROXY_COMPRESS=1`：内置 HTTP `Brotli / Gzip` 响应压缩开关（默认开启，自动跳过 SSE 流）。
 - `WEBSEARCH_PROXY=http://127.0.0.1:7890`：仅作用于搜索出网的独立代理（自动绕过 `127.0.0.1`）。
 - `WEBSEARCH_ENGINES=bing,baidu,exa`：默认聚合顺序；填入 `TAVILY_API_KEY` / `BRAVE_API_KEY` / `EXA_API_KEY` / `SEARXNG_URL` 后自动接入更高质搜索源。
 - `WEBSEARCH_DEEP_FETCH=1`：并发深读 Top 3 网页正文（`WEBSEARCH_DEEP_FETCH_COUNT` 可调）。
@@ -187,7 +189,7 @@ experimental_bearer_token = "<forwardKey>"
 ## 部署优化项（迁移/复用参考）
 
 1. **零依赖极简目录**：OFM 使用 `git clone --depth 1`（无需 `npm ci`）；Bun 可单文件解压至 `bun/bin/bun` 并通过 `OUR_FREE_MODEL_BUN` 注入，不污染 `~/.bashrc`。
-2. **SSH `-C` 透明压缩提速**：OFM 前端静态资源约 1.8 MB 且无 HTTP gzip，开启 SSH `-C` 即可直接压缩前端与 JSON 流量，省去 Nginx/Caddy；配合 `ServerAliveInterval=30` + `ServerAliveCountMax=3` + `ExitOnForwardFailure=yes` 防僵死。
+2. **传输压缩与隧道保活**：`ofm-proxy` 已原生提供 HTTP `Brotli / Gzip` 压缩（省去 Nginx/Caddy，适用于普通 SSH / Tailscale / FRP 等任意转发方式）；SSH 隧道建议配 `ServerAliveInterval=30` + `ServerAliveCountMax=3` + `ExitOnForwardFailure=yes` 防僵死。
 3. **最小权限安全隔离**：仅监听 `127.0.0.1` + `--no-lan`；目录 `700`、`.env` `600`；systemd 启用 `NoNewPrivileges=true` 与 `UMask=0077`。
 4. **常驻稳定**：开启 `loginctl enable-linger <user>` 保证注销不掉线；配置 `TimeoutStopSec=15/10`、`SyslogIdentifier` 与 `NODE_USE_ENV_PROXY=1`。
 
