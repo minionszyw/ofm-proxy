@@ -9,7 +9,7 @@
 
 ---
 
-## 为什么需要 `ofm-proxy`？
+## 项目亮点
 
 [dsh-our-free-model (OFM)](https://github.com/Ebony-Vinyl/dsh-our-free-model) 非常优秀，但在搭配 **Claude Code**、**Codex CLI** 等 AI Coding Agent 长期使用时有几个典型痛点：
 
@@ -127,7 +127,7 @@ ssh -CN \
 
 ## 接入 AGENT
 
-先建立上方 `18900` SSH 隧道，并将 `<forwardKey>` 替换为 `data/settings.json` 中的 `forwardKey`。
+先建立上方 `18900` SSH 隧道，将配置中的 `<forwardKey>` 替换为 `data/settings.json` 中的 `forwardKey`，将 `<model-id>` 替换为 `/v1/models` 中的可用模型 ID。
 
 ### Claude Code
 
@@ -138,11 +138,11 @@ ssh -CN \
   "env": {
     "ANTHROPIC_BASE_URL": "http://127.0.0.1:18900",
     "ANTHROPIC_AUTH_TOKEN": "<forwardKey>",
-    "ANTHROPIC_DEFAULT_MODEL": "deepseek-v4.1-flash-free",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-v4.1-flash-free",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL": "deepseek-v4.1-flash-free",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-v4.1-flash-free",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-v4.1-flash-free",
+    "ANTHROPIC_DEFAULT_MODEL": "<model-id>",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "<model-id>",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "<model-id>",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "<model-id>",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "<model-id>",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
   },
   "skipWebFetchPreflight": true,
@@ -157,7 +157,7 @@ ssh -CN \
 编辑 `~/.codex/config.toml`（Windows：`C:\Users\<用户名>\.codex\config.toml`）：
 
 ```toml
-model = "deepseek-v4.1-flash-free"
+model = "<model-id>"
 model_provider = "ofm"
 
 [model_providers.ofm]
