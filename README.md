@@ -58,11 +58,13 @@ ofm/
 
 ---
 
-## 快速部署（Linux / 服务器 + SSH 隧道）
+## 快速部署
 
 > 环境要求：Node.js `>= 22.19` 或 `>= 24`（零 `npm install`）。
 
-### 1. 拉取项目与 OFM 原版
+### Linux / 服务器部署（+ SSH 隧道）
+
+**1. 拉取项目与 OFM 原版**
 
 ```bash
 git clone https://github.com/minionszyw/ofm-proxy.git ~/ofm
@@ -74,21 +76,18 @@ cp .env.example .env && chmod 600 .env
 git clone --depth 1 --branch v3.0.3 https://github.com/Ebony-Vinyl/dsh-our-free-model.git app
 ```
 
-### 2. 启动服务（前台或 `systemd --user` 常驻）
-
-**方式 A：快速前台体验**
+**2. 启动服务（前台或 `systemd --user` 常驻）**
 
 ```bash
+# 方式 A：快速前台体验
 # 终端 1：启动 OFM 内部上游（仅监听 127.0.0.1:18901，禁 LAN）
-node app/packages/standalone/cli.mjs --port 18901 --data-dir ./data --no-lan
-
+node --env-file=.env app/packages/standalone/cli.mjs --port 18901 --data-dir ./data --no-lan
 # 终端 2：启动前置拦截器（对外统一入口 127.0.0.1:18900）
-NODE_USE_ENV_PROXY=1 node proxy/server.mjs
+NODE_USE_ENV_PROXY=1 node --env-file=.env proxy/server.mjs
 ```
 
-**方式 B：生产常驻（推荐 `systemd --user`）**
-
 ```bash
+# 方式 B：生产常驻（推荐 systemd --user）
 mkdir -p ~/.config/systemd/user
 cp deploy/ofm.service.example ~/.config/systemd/user/ofm.service
 cp deploy/ofm-proxy.service.example ~/.config/systemd/user/ofm-proxy.service
@@ -97,13 +96,9 @@ systemctl --user daemon-reload
 systemctl --user enable --now ofm.service ofm-proxy.service
 ```
 
-验证健康状态：
+验证健康状态：`curl --noproxy '*' http://127.0.0.1:18900/_proxy/health`
 
-```bash
-curl --noproxy '*' http://127.0.0.1:18900/_proxy/health
-```
-
-### 3. 本地通过 SSH 隧道访问（推荐开启 `-C` 压缩提速）
+**3. 本地通过 SSH 隧道访问**
 
 ```bash
 ssh -CN \
@@ -114,21 +109,43 @@ ssh -CN \
   <user>@<server>
 ```
 
-- **OFM 控制台**：`http://127.0.0.1:18900/`
-- **API Base URL**：`http://127.0.0.1:18900/v1`
+- **OFM 控制台**：`http://127.0.0.1:18900/` ｜ **API Base URL**：`http://127.0.0.1:18900/v1`
 - **查看密钥**（服务器上执行）：
   ```bash
-  # 管理登录令牌 (managementKey)
-  python3 -c "import json; print(json.load(open('data/settings.json'))['managementKey'])"
-  # 模型 API Key (forwardKey)
-  python3 -c "import json; print(json.load(open('data/settings.json'))['forwardKey'])"
+  # managementKey（管理登录）/ forwardKey（API Key）
+  python3 -c "import json; d=json.load(open('data/settings.json')); print('mgmt:', d['managementKey']); print('api:', d['forwardKey'])"
+  ```
+
+### Windows 本地部署（PowerShell）
+
+本地直接运行无需 SSH 隧道：
+
+```powershell
+git clone https://github.com/minionszyw/ofm-proxy.git ofm
+cd ofm
+mkdir data
+Copy-Item .env.example .env
+git clone --depth 1 --branch v3.0.3 https://github.com/Ebony-Vinyl/dsh-our-free-model.git app
+
+# 窗口 1：启动 OFM 内部上游（127.0.0.1:18901，禁 LAN）
+node --env-file=.env app\packages\standalone\cli.mjs --port 18901 --data-dir .\data --no-lan
+
+# 窗口 2：启动前置拦截器（127.0.0.1:18900）
+$env:NODE_USE_ENV_PROXY = "1"
+node --env-file=.env proxy\server.mjs
+```
+
+- 直接打开 `http://127.0.0.1:18900/` 访问控制台；查看密钥：
+  ```powershell
+  $s = Get-Content .\data\settings.json | ConvertFrom-Json
+  $s.managementKey; $s.forwardKey
   ```
 
 ---
 
 ## 接入 AGENT
 
-先建立上方 `18900` SSH 隧道，将配置中的 `<forwardKey>` 替换为 `data/settings.json` 中的 `forwardKey`，将 `<model-id>` 替换为 `/v1/models` 中的可用模型 ID。
+先确保 `127.0.0.1:18900` 可达（服务器部署需先建立 SSH 隧道，Windows 本地部署可直接访问），并将 `<forwardKey>` 替换为 `data/settings.json` 中的 `forwardKey`，`<model-id>` 替换为 `/v1/models` 中的可用模型 ID。
 
 ### Claude Code
 
@@ -144,10 +161,15 @@ ssh -CN \
     "ANTHROPIC_DEFAULT_FABLE_MODEL": "<model-id>",
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "<model-id>",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "<model-id>",
-    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "DISABLE_AUTOUPDATER": "1"
   },
+  "permissions": {},
+  "disableClaudeAiConnectors": true,
   "skipWebFetchPreflight": true,
-  "disableClaudeAiConnectors": true
+  "skipDangerousModePermissionPrompt": true,
+  "theme": "dark",
+  "editorMode": "vim"
 }
 ```
 
@@ -160,6 +182,13 @@ ssh -CN \
 ```toml
 model = "<model-id>"
 model_provider = "ofm"
+model_context_window = 100000
+model_reasoning_effort = "high"
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
+
+[features]
+respect_system_proxy = true
 
 [model_providers.ofm]
 name = "OFM"
@@ -167,9 +196,12 @@ base_url = "http://127.0.0.1:18900/v1"
 wire_api = "responses"
 requires_openai_auth = false
 experimental_bearer_token = "<forwardKey>"
+
+[tui]
+screen_reader_detection_done = true
 ```
 
-> `base_url` 带 `/v1`，走 OpenAI `responses` 协议；Codex 发起的 `web_search` 同样由 `ofm-proxy` 自动拦截聚合。
+> `base_url` 带 `/v1`，走 OpenAI `responses` 协议；`approval_policy` 与 `sandbox_mode` 可按个人安全偏好调整；Codex 发起的 `web_search` 同样由 `ofm-proxy` 自动拦截聚合。
 
 ---
 
