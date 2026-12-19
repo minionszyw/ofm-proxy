@@ -9,7 +9,8 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "start": "node proxy/server.mjs"
+    "start": "node proxy/server.mjs",
+    "bench": "node proxy/bench.mjs"
   },
   "keywords": [
     "ofm",

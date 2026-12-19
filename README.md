@@ -18,6 +18,7 @@
 | **原生 `WebSearch` 不可用**：OFM 只做模型推理转发，不接管服务端 `web_search` 工具 | 透明拦截 **Anthropic `/v1/messages`**、**OpenAI `/v1/chat/completions`** 与 **OpenAI `/v1/responses`** 三套协议的 `web_search` 调用，客户端零插件直接用原生搜索 |
 | **商业搜索 Key 门槛高 / 单源质量差** | 默认**免 Key 并行聚合 `Bing + 百度 + Exa`** + RRF 融合与关键词相关性重排 + **Top 3 网页并发正文深读**；同时支持按需扩展 Tavily / Brave / SearXNG |
 | **前端「探测可用性」只探 1 个模型** | 透明接管「探测可用性」按钮，并发实测清单中的全部模型，原生写入 OFM 状态库展示「实测可用 / 实测失败」与首字延迟（TTFT） |
+| **模型太多不知谁快谁强、怎么分级用** | 内置零依赖自动化评测脚本（`npm run bench`）：实测 **TTFT / TPS / Agent 工具调用 / 沙箱单测编程 / 多步逻辑推理**，客观打分排序，直接指导按任务复杂度分配模型 |
 | **控制台资源未压缩、远程打开慢** | 内置零依赖 HTTP **`Brotli / Gzip`** 透明压缩（自动跳过 SSE 流式推理零缓冲延迟）：实测前端核心资源 **`1.68 MB → 515 KB`（`-70%`）**、`/v1/models` JSON **`25 KB → 2 KB`（`-92%`）**，不依赖 Nginx 或 SSH `-C` |
 | **套 LiteLLM 太重（400+ MB）/ 魔改 OFM 难升级** | 纯 Node.js 内置模块实现（**0 `node_modules`**，常驻仅 **~31 MB**），**不修改 OFM 一行源码**，OFM 随时无痛升级 |
 
@@ -48,7 +49,8 @@ ofm/
 │   ├── server.mjs        # 回环反向代理 + Anthropic WebSearch 拦截入口
 │   ├── openai.mjs        # OpenAI Chat Completions & Responses 多轮搜索拦截
 │   ├── search.mjs        # 多源聚合搜索（RRF 重排 + 并发深读正文 + SSRF 防护）
-│   └── probe.mjs         # 前端「探测可用性」全量并发探测编排器
+│   ├── probe.mjs         # 前端「探测可用性」全量并发探测编排器
+│   └── bench.mjs         # 零依赖模型性能与能力自动化评测（TTFT/TPS/工具/代码/推理）
 ├── deploy/               # systemd --user 服务配置模板
 ├── .env.example          # 中文注释环境变量模板（复制为 .env 使用）
 ├── app/                  # (gitignored) OFM 原版源码（推荐 >= v3.0.3）
@@ -231,6 +233,12 @@ screen_reader_detection_done = true
 systemctl --user status ofm.service ofm-proxy.service     # 查看状态
 systemctl --user restart ofm.service ofm-proxy.service    # 重启（修改 .env 后生效）
 journalctl --user -u ofm-proxy.service -f                 # 查看搜索与全量探测日志
+
+# 对当前可用模型跑自动化性能与能力评测排名（自动对 trae 限单并发防 4011）
+npm run bench
+# 按渠道或指定模型评测并导出 JSON 报告
+npm run bench -- --channels=anonymous,trae --out=bench.json
+npm run bench -- --models=deepseek-v4.1-flash-free,mimo-v2.6-flash-free
 ```
 
 ## License
